@@ -1,5 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import './SimplePDFViewer.css';
+import * as pdfjsLib from 'pdfjs-dist';
+
+// Configure PDF.js worker globally
+pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
 const SimplePDFViewer = ({ onLastPageReached }) => {
   const [pdf, setPdf] = useState(null);
@@ -9,32 +13,13 @@ const SimplePDFViewer = ({ onLastPageReached }) => {
   const [error, setError] = useState(null);
   const [scale, setScale] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [pdfjsLib, setPdfjsLib] = useState(null);
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const renderTaskRef = useRef(null);
   const lastPageNotifiedRef = useRef(false);
 
-  // Dynamically import PDF.js for code splitting
-  useEffect(() => {
-    const loadPDFJS = async () => {
-      try {
-        const pdfjs = await import('pdfjs-dist');
-        // Configure PDF.js worker - use local worker file
-        pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-        setPdfjsLib(pdfjs);
-      } catch (err) {
-        console.error('Error loading PDF.js library:', err);
-        setError('Gagal memuat library PDF. Silakan refresh halaman.');
-        setLoading(false);
-      }
-    };
-    loadPDFJS();
-  }, []);
-
   // Load PDF document
   useEffect(() => {
-    if (!pdfjsLib) return;
 
     const loadPDF = async () => {
       try {

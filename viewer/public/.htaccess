@@ -1,0 +1,48 @@
+# Enable MIME types for modern JavaScript
+AddType application/javascript .js
+AddType application/javascript .mjs
+AddType text/javascript .mjs
+
+# Enable gzip compression
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml text/javascript
+</IfModule>
+
+# Cache static assets
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType image/svg+xml "access plus 1 month"
+  ExpiresByType application/javascript "access plus 1 week"
+  ExpiresByType text/css "access plus 1 week"
+  ExpiresByType application/pdf "access plus 1 month"
+</IfModule>
+
+# Security headers
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-Frame-Options "SAMEORIGIN"
+  
+  # CORS for fonts and assets (if needed)
+  <FilesMatch "\.(ttf|otf|eot|woff|woff2|mjs|js)$">
+    Header set Access-Control-Allow-Origin "*"
+  </FilesMatch>
+</IfModule>
+
+# SPA fallback - redirect all requests to index.html
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+  
+  # Don't rewrite files or directories
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  
+  # Redirect everything else to index.html
+  RewriteRule . /index.html [L]
+</IfModule>
+
+# Prevent directory listing
+Options -Indexes
+
+# Error pages
+ErrorDocument 404 /index.html
