@@ -192,8 +192,8 @@
   }
 
   .control-btn {
-    min-width: 40px;
-    min-height: 40px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 6px 10px;
     font-size: 18px;
   }
@@ -239,8 +239,8 @@
   }
 
   .control-btn {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 4px 8px;
   }
 }
