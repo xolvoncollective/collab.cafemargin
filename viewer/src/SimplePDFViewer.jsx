@@ -88,7 +88,8 @@ const SimplePDFViewer = ({ onLastPageReached }) => {
         const canvas = canvasRef.current;
         const context = canvas.getContext('2d', { alpha: false });
 
-        const viewport = page.getViewport({ scale });
+        // getViewport with rotation: 0=normal, 90=CW, 180=upside-down, 270=CCW
+        const viewport = page.getViewport({ scale, rotation: 180 });
         
         // Set canvas dimensions using requestAnimationFrame for smooth rendering
         requestAnimationFrame(() => {
