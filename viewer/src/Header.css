@@ -1,0 +1,43 @@
+.site-header {
+  width: 100%;
+  background: #fff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  padding: 24px 20px;
+}
+
+.header-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.site-title {
+  margin: 0 0 4px;
+  font-size: 32px;
+  font-weight: 700;
+  color: #2c3e50;
+  letter-spacing: -0.02em;
+}
+
+.site-subtitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #7f8c8d;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+@media (max-width: 768px) {
+  .site-header {
+    padding: 20px 16px;
+  }
+
+  .site-title {
+    font-size: 28px;
+  }
+
+  .site-subtitle {
+    font-size: 13px;
+  }
+}
