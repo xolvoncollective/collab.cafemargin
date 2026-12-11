@@ -7,25 +7,22 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
 const SimplePDFViewer = ({ onLastPageReached }) => {
   const [pdf, setPdf] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [scale, setScale] = useState(1);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const canvasRef = useRef(null);
+  const [scale, setScale] = useState(1.0);
+  const [renderedPages, setRenderedPages] = useState(new Set());
   const containerRef = useRef(null);
-  const renderTaskRef = useRef(null);
+  const canvasRefs = useRef({});
+  const observerRef = useRef(null);
   const lastPageNotifiedRef = useRef(false);
 
   // Load PDF document
   useEffect(() => {
-
     const loadPDF = async () => {
       try {
         setLoading(true);
         setError(null);
-        // getDocument requires an object with 'url' property
         const loadingTask = pdfjsLib.getDocument({ 
           url: '/cafemargin.pdf',
           cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/cmaps/',
@@ -43,85 +40,93 @@ const SimplePDFViewer = ({ onLastPageReached }) => {
     };
 
     loadPDF();
-  }, [pdfjsLib]);
+  }, []);
 
-  // Notify parent when user reaches last page
-  useEffect(() => {
-    if (currentPage === totalPages && totalPages > 0 && !lastPageNotifiedRef.current) {
-      lastPageNotifiedRef.current = true;
-      if (onLastPageReached) {
-        // Delay to ensure user has viewed the page
-        setTimeout(() => {
-          onLastPageReached();
-        }, 1000);
-      }
-    }
-  }, [currentPage, totalPages, onLastPageReached]);
-
-  // Calculate optimal scale for mobile
+  // Calculate optimal scale for container width
   const calculateScale = () => {
-    if (!containerRef.current) return 1;
+    if (!containerRef.current) return 1.0;
     const containerWidth = containerRef.current.clientWidth;
     const isMobile = window.innerWidth < 768;
     
     if (isMobile) {
-      // For mobile portrait, fit to width with some padding
       return (containerWidth - 32) / 612; // PDF standard width is 612pt
     } else {
-      // For desktop/landscape, allow larger scale
       return Math.min(1.5, containerWidth / 612);
     }
   };
 
-  // Render current page
+  // Render a single page
+  const renderPage = async (pageNum) => {
+    if (!pdf || renderedPages.has(pageNum)) return;
+    
+    try {
+      const page = await pdf.getPage(pageNum);
+      const canvas = canvasRefs.current[pageNum];
+      if (!canvas) return;
+
+      const context = canvas.getContext('2d', { alpha: false });
+      const viewport = page.getViewport({ scale, rotation: 180 });
+      
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+
+      await page.render({
+        canvasContext: context,
+        viewport: viewport,
+      }).promise;
+
+      setRenderedPages(prev => new Set([...prev, pageNum]));
+    } catch (err) {
+      console.error(`Error rendering page ${pageNum}:`, err);
+    }
+  };
+
+  // Setup intersection observer for lazy loading
   useEffect(() => {
-    if (!pdf || !canvasRef.current) return;
+    if (!pdf || totalPages === 0) return;
 
-    const renderPage = async () => {
-      try {
-        // Cancel previous render task if exists
-        if (renderTaskRef.current) {
-          renderTaskRef.current.cancel();
-        }
-
-        const page = await pdf.getPage(currentPage);
-        const canvas = canvasRef.current;
-        const context = canvas.getContext('2d', { alpha: false });
-
-        // getViewport with rotation: 0=normal, 90=CW, 180=upside-down, 270=CCW
-        const viewport = page.getViewport({ scale, rotation: 180 });
-        
-        // Set canvas dimensions using requestAnimationFrame for smooth rendering
-        requestAnimationFrame(() => {
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
+    observerRef.current = new IntersectionObserver(
+      (entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            const pageNum = parseInt(entry.target.dataset.page);
+            renderPage(pageNum);
+            
+            // Notify when last page is viewed
+            if (pageNum === totalPages && !lastPageNotifiedRef.current) {
+              lastPageNotifiedRef.current = true;
+              if (onLastPageReached) {
+                setTimeout(() => onLastPageReached(), 1000);
+              }
+            }
+          }
         });
+      },
+      {
+        root: containerRef.current,
+        rootMargin: '100px',
+        threshold: 0.1
+      }
+    );
 
-        const renderContext = {
-          canvasContext: context,
-          viewport: viewport,
-        };
+    // Observe all page containers
+    Object.values(canvasRefs.current).forEach(canvas => {
+      if (canvas) observerRef.current.observe(canvas);
+    });
 
-        renderTaskRef.current = page.render(renderContext);
-        await renderTaskRef.current.promise;
-        renderTaskRef.current = null;
-      } catch (err) {
-        if (err.name === 'RenderingCancelledException') {
-          // Ignore cancellation errors
-          return;
-        }
-        console.error('Error rendering page:', err);
+    return () => {
+      if (observerRef.current) {
+        observerRef.current.disconnect();
       }
     };
-
-    renderPage();
-  }, [pdf, currentPage, scale]);
+  }, [pdf, totalPages, scale, onLastPageReached]);
 
   // Auto-calculate scale on window resize and initial load
   useEffect(() => {
     const updateScale = () => {
       const newScale = calculateScale();
       setScale(newScale);
+      setRenderedPages(new Set()); // Re-render all pages with new scale
     };
 
     updateScale();
@@ -129,78 +134,47 @@ const SimplePDFViewer = ({ onLastPageReached }) => {
     return () => window.removeEventListener('resize', updateScale);
   }, []);
 
-  // Touch swipe handling for mobile
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    let touchStartX = 0;
-    let touchEndX = 0;
-
-    const handleTouchStart = (e) => {
-      touchStartX = e.changedTouches[0].screenX;
-    };
-
-    const handleTouchEnd = (e) => {
-      touchEndX = e.changedTouches[0].screenX;
-      handleSwipe();
-    };
-
-    const handleSwipe = () => {
-      const swipeThreshold = 50;
-      if (touchStartX - touchEndX > swipeThreshold) {
-        // Swipe left - next page
-        goToNextPage();
-      } else if (touchEndX - touchStartX > swipeThreshold) {
-        // Swipe right - previous page
-        goToPreviousPage();
-      }
-    };
-
-    const container = containerRef.current;
-    container.addEventListener('touchstart', handleTouchStart);
-    container.addEventListener('touchend', handleTouchEnd);
-
-    return () => {
-      container.removeEventListener('touchstart', handleTouchStart);
-      container.removeEventListener('touchend', handleTouchEnd);
-    };
-  }, [currentPage, totalPages]);
-
-  const goToPreviousPage = () => {
-    if (currentPage > 1) {
-      setCurrentPage(currentPage - 1);
-      containerRef.current?.scrollTo({ top: 0, behavior: 'instant' });
-    }
+  const zoomIn = () => {
+    setScale(prev => {
+      const newScale = Math.min(prev + 0.25, 3);
+      setRenderedPages(new Set()); // Clear to re-render
+      return newScale;
+    });
   };
 
-  const goToNextPage = () => {
-    if (currentPage < totalPages) {
-      setCurrentPage(currentPage + 1);
-      containerRef.current?.scrollTo({ top: 0, behavior: 'instant' });
-    }
+  const zoomOut = () => {
+    setScale(prev => {
+      const newScale = Math.max(prev - 0.25, 0.5);
+      setRenderedPages(new Set()); // Clear to re-render
+      return newScale;
+    });
+  };
+
+  const resetZoom = () => {
+    const newScale = calculateScale();
+    setScale(newScale);
+    setRenderedPages(new Set()); // Clear to re-render
   };
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      containerRef.current?.requestFullscreen();
-      setIsFullscreen(true);
+      containerRef.current?.requestFullscreen().catch(err => {
+        console.error('Fullscreen error:', err);
+      });
     } else {
       document.exitFullscreen();
-      setIsFullscreen(false);
     }
   };
 
-  const zoomIn = () => {
-    setScale(prevScale => Math.min(prevScale + 0.25, 3));
-  };
+  // Listen to fullscreen changes
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
 
-  const zoomOut = () => {
-    setScale(prevScale => Math.max(prevScale - 0.25, 0.5));
-  };
-
-  const resetZoom = () => {
-    setScale(calculateScale());
-  };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
 
   if (loading) {
     return (
@@ -222,58 +196,45 @@ const SimplePDFViewer = ({ onLastPageReached }) => {
     );
   }
 
-  const isLastPage = currentPage === totalPages;
-
   return (
-    <div className="simple-pdf-viewer" ref={containerRef}>
+    <div className="simple-pdf-viewer">
+      {/* Fixed controls at top */}
       <div className="pdf-controls">
-        <div className="page-controls">
-          <button
-            onClick={goToPreviousPage}
-            disabled={currentPage === 1}
-            className="control-btn"
-            aria-label="Halaman sebelumnya"
-          >
-            ‹
-          </button>
-          <span className="page-indicator">
-            {currentPage} / {totalPages}
+        <div className="controls-left">
+          <span className="page-counter">
+            {totalPages} halaman
           </span>
-          <button
-            onClick={goToNextPage}
-            disabled={isLastPage}
-            className="control-btn"
-            aria-label="Halaman selanjutnya"
-          >
-            ›
-          </button>
         </div>
 
         <div className="zoom-controls">
-          <button onClick={zoomOut} className="control-btn" aria-label="Perkecil">
+          <button onClick={zoomOut} className="control-btn" aria-label="Perkecil" title="Zoom Out">
             −
           </button>
-          <button onClick={resetZoom} className="control-btn reset" aria-label="Reset zoom">
-            100%
+          <button onClick={resetZoom} className="control-btn reset" aria-label="Reset zoom" title="Reset Zoom">
+            {Math.round(scale * 100)}%
           </button>
-          <button onClick={zoomIn} className="control-btn" aria-label="Perbesar">
+          <button onClick={zoomIn} className="control-btn" aria-label="Perbesar" title="Zoom In">
             +
           </button>
-          <button onClick={toggleFullscreen} className="control-btn" aria-label="Layar penuh">
-            ⛶
+          <button onClick={toggleFullscreen} className="control-btn" aria-label="Layar penuh" title="Fullscreen">
+            {isFullscreen ? '⛶' : '⛶'}
           </button>
         </div>
       </div>
 
-      <div className="pdf-canvas-container">
-        <canvas ref={canvasRef} className="pdf-canvas" />
+      {/* Scrollable container with all pages */}
+      <div className="pdf-scroll-container" ref={containerRef}>
+        {Array.from({ length: totalPages }, (_, i) => i + 1).map(pageNum => (
+          <div key={pageNum} className="pdf-page-wrapper">
+            <div className="page-number">Halaman {pageNum} / {totalPages}</div>
+            <canvas
+              ref={el => canvasRefs.current[pageNum] = el}
+              data-page={pageNum}
+              className="pdf-canvas"
+            />
+          </div>
+        ))}
       </div>
-
-      {isLastPage && (
-        <div className="end-of-presentation">
-          <p>Anda telah mencapai akhir presentasi</p>
-        </div>
-      )}
     </div>
   );
 };
