@@ -25,7 +25,12 @@ const SimplePDFViewer = ({ onLastPageReached }) => {
       try {
         setLoading(true);
         setError(null);
-        const loadingTask = pdfjsLib.getDocument('/cafemargin.pdf');
+        // getDocument requires an object with 'url' property
+        const loadingTask = pdfjsLib.getDocument({ 
+          url: '/cafemargin.pdf',
+          cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/cmaps/',
+          cMapPacked: true
+        });
         const pdfDoc = await loadingTask.promise;
         setPdf(pdfDoc);
         setTotalPages(pdfDoc.numPages);
