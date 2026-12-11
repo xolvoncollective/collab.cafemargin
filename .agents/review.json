@@ -3,13 +3,13 @@
   "findings": [
     {
       "severity": "HIGH",
-      "issue": "PDF.js worker configured to use external CDN (cdnjs.cloudflare.com) instead of local worker files. This creates hard dependency on internet connectivity and violates production-ready requirement for self-contained Hostinger deployment. Local worker files exist in public/ folder but are not being used.",
-      "location": "src/SimplePDFViewer.jsx:6 - pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`"
+      "issue": "Bundle size cannot be verified to meet <500KB gzipped requirement. Uncompressed JS bundle is 650.97 KB (estimated ~203 KB gzipped per commit message, but unverified). User complained about lag ('ngelag dan patah patah banget'), which large bundle size exacerbates on mobile connections. Requirement explicitly states '<500KB JS gzipped' but actual gzipped size measurement is missing.",
+      "location": "dist/assets/index-DjmFFLUn.js:1 - Full bundle (650.97 KB uncompressed). Root cause: pdfjs-dist library overhead. Verification needed: actual gzipped size measurement. If over 500KB gzipped, implement code splitting with dynamic imports: `const pdfjsLib = await import('pdfjs-dist')`"
     },
     {
       "severity": "HIGH",
-      "issue": "Touch target sizes reduced below required 44px minimum on mobile devices. Mobile portrait uses 40x40px and mobile landscape uses 36x36px, violating WCAG accessibility guidelines and explicit requirement #8 for 44px minimum tap targets.",
-      "location": "src/SimplePDFViewer.css:191-200 (mobile portrait @media max-width 767px) and lines 232-238 (mobile landscape) - .control-btn has min-width: 40px/36px and min-height: 40px/36px"
+      "issue": "Missing GPU acceleration causes laggy, stuttering performance on mobile devices, violating '60fps smooth scrolling/animations' and 'no lag on mobile' requirements. User explicitly complained: 'ngelag dan patah patah banget' (very laggy and stuttering). Critical performance optimizations missing: (1) `transition: all` forces expensive layout recalculations instead of specific properties; (2) Missing `will-change` hints for animated elements; (3) Missing `transform: translateZ(0)` to force GPU layer promotion; (4) Canvas rendering not wrapped in requestAnimationFrame; (5) Missing `contain: layout` for performance isolation.",
+      "location": "src/SimplePDFViewer.css:45 - `.control-btn { transition: all 0.2s ease; }` should be `transition: transform 0.2s ease, background 0.2s ease;`. Add `will-change: transform;` to `.control-btn` and `.pdf-canvas`. src/SimplePDFViewer.css:93 - `.pdf-canvas` missing `will-change: transform;` and `transform: translateZ(0);`. src/SimplePDFViewer.css:82 - `.pdf-canvas-container` missing `contain: layout style;`. src/SimplePDFViewer.jsx:92-99 - Canvas dimension setting should wrap in requestAnimationFrame, and context should use `{ alpha: false }` option."
     }
   ],
   "reviewDoc": "c:\\Users\\farsya\\Collab.Cafemargin.id\\viewer\\.agents\\review.md"

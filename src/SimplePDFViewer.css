@@ -42,7 +42,8 @@
   font-size: 20px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, background 0.2s ease;
+  will-change: transform;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -84,6 +85,7 @@
   padding: 16px;
   overflow-x: auto;
   overflow-y: visible;
+  contain: layout style;
 }
 
 .pdf-canvas {
@@ -92,6 +94,8 @@
   background: #fff;
   max-width: 100%;
   height: auto;
+  will-change: transform;
+  transform: translateZ(0);
 }
 
 .pdf-loading-overlay {
@@ -155,7 +159,7 @@
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, background 0.2s ease;
 }
 
 .retry-button:hover {

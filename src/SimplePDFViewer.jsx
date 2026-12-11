@@ -1,9 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
 import './SimplePDFViewer.css';
-
-// Configure PDF.js worker - use local worker file
-pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
 const SimplePDFViewer = ({ onLastPageReached }) => {
   const [pdf, setPdf] = useState(null);
@@ -13,13 +9,33 @@ const SimplePDFViewer = ({ onLastPageReached }) => {
   const [error, setError] = useState(null);
   const [scale, setScale] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [pdfjsLib, setPdfjsLib] = useState(null);
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const renderTaskRef = useRef(null);
   const lastPageNotifiedRef = useRef(false);
 
+  // Dynamically import PDF.js for code splitting
+  useEffect(() => {
+    const loadPDFJS = async () => {
+      try {
+        const pdfjs = await import('pdfjs-dist');
+        // Configure PDF.js worker - use local worker file
+        pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+        setPdfjsLib(pdfjs);
+      } catch (err) {
+        console.error('Error loading PDF.js library:', err);
+        setError('Gagal memuat library PDF. Silakan refresh halaman.');
+        setLoading(false);
+      }
+    };
+    loadPDFJS();
+  }, []);
+
   // Load PDF document
   useEffect(() => {
+    if (!pdfjsLib) return;
+
     const loadPDF = async () => {
       try {
         setLoading(true);
@@ -37,7 +53,7 @@ const SimplePDFViewer = ({ onLastPageReached }) => {
     };
 
     loadPDF();
-  }, []);
+  }, [pdfjsLib]);
 
   // Notify parent when user reaches last page
   useEffect(() => {
@@ -80,13 +96,15 @@ const SimplePDFViewer = ({ onLastPageReached }) => {
 
         const page = await pdf.getPage(currentPage);
         const canvas = canvasRef.current;
-        const context = canvas.getContext('2d');
+        const context = canvas.getContext('2d', { alpha: false });
 
         const viewport = page.getViewport({ scale });
         
-        // Set canvas dimensions
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
+        // Set canvas dimensions using requestAnimationFrame for smooth rendering
+        requestAnimationFrame(() => {
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+        });
 
         const renderContext = {
           canvasContext: context,
@@ -160,14 +178,14 @@ const SimplePDFViewer = ({ onLastPageReached }) => {
   const goToPreviousPage = () => {
     if (currentPage > 1) {
       setCurrentPage(currentPage - 1);
-      containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      containerRef.current?.scrollTo({ top: 0, behavior: 'instant' });
     }
   };
 
   const goToNextPage = () => {
     if (currentPage < totalPages) {
       setCurrentPage(currentPage + 1);
-      containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      containerRef.current?.scrollTo({ top: 0, behavior: 'instant' });
     }
   };
 
